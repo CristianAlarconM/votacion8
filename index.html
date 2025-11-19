@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Votación 8° Básico</title>
+<style>
+    body {
+        font-family: "Segoe UI", Roboto, sans-serif;
+        background: #f7f7fb;
+        margin: 0;
+        padding: 0;
+        text-align: center;
+    }
+
+    h1 {
+        font-size: 42px;
+        margin-top: 30px;
+        color: #333;
+        font-weight: 800;
+        letter-spacing: 1px;
+    }
+
+    #container {
+        width: 90%;
+        max-width: 700px;
+        margin: 20px auto;
+        background: white;
+        padding: 25px;
+        border-radius: 18px;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+    }
+
+    .hidden { display: none; }
+
+    input, select, button {
+        padding: 12px;
+        font-size: 17px;
+        border-radius: 6px;
+        border: 1px solid #ccc;
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 12px;
+    }
+
+    button {
+        background: #4a6cf7;
+        color: white;
+        font-weight: bold;
+        cursor: pointer;
+        border: none;
+        transition: 0.2s;
+    }
+    button:hover { background: #3b56c4; }
+
+    .cat-box {
+        background: #f0f3ff;
+        padding: 20px;
+        margin: 20px 0;
+        border-radius: 12px;
+        text-align: left;
+    }
+
+    label {
+        font-size: 18px;
+        font-weight: 600;
+        color: #222;
+    }
+
+    #finalMessage {
+        font-size: 26px;
+        font-weight: 700;
+        color: #2a7d2a;
+    }
+</style>
+</head>
+<body>
+
+<h1>✨ Votación Final 8° Básico ✨</h1>
+
+<div id="container">
+
+    <!-- INGRESO RUT -->
+    <div id="rutSection">
+        <p>Ingresa tu RUT para comenzar:</p>
+        <input type="text" id="rutInput" placeholder="Ej: 23878456-5">
+        <button onclick="verificarRUT()">Ingresar</button>
+        <p id="rutError" style="color:red;"></p>
+    </div>
+
+    <!-- VOTACIÓN -->
+    <div id="voteSection" class="hidden">
+        <h2>Selecciona tus nominados</h2>
+
+        <div id="categoriesContainer"></div>
+
+        <button onclick="enviarVotos()" style="margin-top:30px;">Enviar votos</button>
+    </div>
+
+    <!-- MENSAJE FINAL -->
+    <div id="finalMessage" class="hidden"></div>
+
+</div>
+
+<script>
+const API = "https://script.google.com/macros/s/AKfycbw-lBopcF6hbIS5oXaS_JXbCkYbCbAHGDoEnsR2QURsbD8dqb0BZEqywk2ZSIqMZ6GM/exec";
+
+let CATEGORIES = [];
+let STUDENTS = [];
+let RUT = "";
+let remainingStudents = [];
+
+/* ============================
+   VERIFICAR RUT
+============================ */
+async function verificarRUT() {
+    const rut = document.getElementById("rutInput").value.trim();
+    if (!rut) return;
+
+    const url = `${API}?action=checkrut&rut=${encodeURIComponent(rut)}`;
+
+    const res = await fetch(url);
+    const data = await res.json();
+
+    if (!data.valid) {
+        document.getElementById("rutError").innerText = "RUT no autorizado ❌";
+        return;
+    }
+
+    if (data.voted) {
+        document.getElementById("rutError").innerText = "Ya registraste tus votos anteriormente.";
+        return;
+    }
+
+    // RUT válido → continuar
+    RUT = rut;
+    document.getElementById("rutSection").classList.add("hidden");
+    cargarDatos();
+}
+
+/* ============================
+   CARGAR CATEGORÍAS + ESTUDIANTES
+============================ */
+async function cargarDatos() {
+    const url = `${API}?action=data`;
+    const res = await fetch(url);
+    const data = await res.json();
+
+    if (data.result !== "success") {
+        alert("No se pudo cargar datos desde el servidor");
+        return;
+    }
+
+    CATEGORIES = data.categories;
+    STUDENTS = data.students;
+    remainingStudents = [...STUDENTS];
+
+    mostrarCategorias();
+}
+
+/* ============================
+   MOSTRAR CATEGORÍAS
+============================ */
+function mostrarCategorias() {
+    const cont = document.getElementById("categoriesContainer");
+    cont.innerHTML = "";
+
+    CATEGORIES.forEach(cat => {
+        const box = document.createElement("div");
+        box.className = "cat-box";
+
+        box.innerHTML = `
+            <label>${cat}</label><br>
+            <select onchange="bloquearNombre(this)">
+                <option value="">Selecciona un estudiante</option>
+                ${remainingStudents.map(s => `<option>${s}</option>`).join("")}
+            </select>
+        `;
+
+        cont.appendChild(box);
+    });
+
+    document.getElementById("voteSection").classList.remove("hidden");
+}
+
+/* ============================
+   BLOQUEAR NOMBRE ELEGIDO
+============================ */
+function bloquearNombre(selectEl) {
+    const elegido = selectEl.value;
+    if (!elegido) return;
+
+    // eliminar del resto
+    remainingStudents = remainingStudents.filter(s => s !== elegido);
+
+    // refrescar selects
+    document.querySelectorAll("select").forEach(sel => {
+        const current = sel.value;
+        sel.innerHTML =
+            `<option value="">Selecciona un estudiante</option>` +
+            remainingStudents.map(s => `<option>${s}</option>`).join("") +
+            (current ? `<option selected>${current}</option>` : "");
+    });
+}
+
+/* ============================
+   ENVIAR VOTOS
+============================ */
+async function enviarVotos() {
+    const selects = document.querySelectorAll("#categoriesContainer select");
+    let votos = {};
+
+    for (let i = 0; i < CATEGORIES.length; i++) {
+        const val = selects[i].value.trim();
+        if (!val) {
+            alert("Debes completar todas las categorías");
+            return;
+        }
+        votos[CATEGORIES[i]] = val;
+    }
+
+    const formData = new URLSearchParams();
+    formData.append("rut", RUT);
+    formData.append("votes", JSON.stringify(votos));
+
+    const res = await fetch(API, {
+        method: "POST",
+        body: formData
+    });
+
+    const data = await res.json();
+
+    if (data.result === "success") {
+        document.getElementById("voteSection").classList.add("hidden");
+        document.getElementById("finalMessage").classList.remove("hidden");
+        document.getElementById("finalMessage").innerText = "¡Gracias por votar! ✔😁";
+    } else {
+        alert("Error: " + data.message);
+    }
+}
+</script>
+
+</body>
+</html>
